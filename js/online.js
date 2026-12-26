@@ -1,4 +1,4 @@
-// Play with friends: the lobby, the invite link, and keeping everyone's race in step.
+// Play with friends: the lobby, the join code, and keeping everyone's race in step.
 // main.js calls Online.setup(G) with the bits of the menus and loop it needs.
 
 const Online = (() => {
@@ -7,33 +7,34 @@ const Online = (() => {
   const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const clean = s => String(s ?? '').replace(/[^\p{L}\p{N} _.'-]/gu, '').trim().slice(0, 12);
   const secret = n => [...crypto.getRandomValues(new Uint8Array(n))].map(v => 'abcdefghjkmnpqrstuvwxyz23456789'[v % 31]).join('');
+  const newCode = () => [...crypto.getRandomValues(new Uint8Array(5))].map(v => 'BCDFGHJKLMNPQRSTVWXZ'[v % 20]).join(''); // no vowels, so no accidental words
   const isRacer = id => RACERS.some(r => r.id === id), isTrack = id => TRACKS.some(t => t.id === id), isSpeed = id => SPEEDS.some(s => s.id === id);
   let G, S = null; // S is the current room
   // S: {host, code, open, seat, crew:[{seat,name,racer,ready,link,token}], track, speed, race}
   // S.race: {n, order, seats:{seat: kart index}, ready:Set, at, over, final, queue, built}
 
   const me = () => S.crew.find(p => p.seat === S.seat);
-  const link = () => location.href.split('#')[0] + '#race=' + S.code;
+  const link = () => location.href.split(/[?#]/)[0].replace(/index\.html$/, '') + '#' + S.code;
   const name = p => p.name || 'Player ' + (p.seat + 1);
   const racing = () => !!(S && S.race && !S.race.over);
 
   /* ---------- opening, joining and leaving ---------- */
   function room(host, code) { const c = G.cfg, saved = G.store.get('online', {}); S = { host, code, open: false, seat: host ? 0 : -1, crew: [], track: isTrack(c.track) ? c.track : 'bay', speed: isSpeed(c.speed) ? c.speed : 'brisk', race: null, word: '', want: { name: clean(saved.name), racer: isRacer(saved.racer) ? saved.racer : c.picks[0] } }; $('myName').value = S.want.name; }
   function host() {
-    room(true, secret(10)); S.crew = [{ seat: 0, name: S.want.name, racer: S.want.racer }]; S.word = 'opening'; draw(); G.show('lobby'); openHost(0);
+    room(true, newCode()); S.crew = [{ seat: 0, name: S.want.name, racer: S.want.racer }]; S.word = 'opening'; draw(); G.show('lobby'); openHost(0);
   }
   function openHost(tries) {
     Net.host(S.code, { ready() { S.open = true; S.word = ''; draw(); }, link() {}, msg: hostHears, gone: guestGone,
-      status(w) { if (w === 'busy' && tries < 3) { S.code = secret(10); openHost(tries + 1); } else { S.word = w; draw(); } } });
+      status(w) { if (w === 'busy' && tries < 3) { S.code = newCode(); openHost(tries + 1); } else { S.word = w; draw(); } } });
   }
   function join(code) {
-    code = code_(code); if (!code) return; if (S) leave(true); room(false, code); S.word = 'joining'; draw(); G.show('lobby');
+    code = code_(code).toUpperCase(); if (!code) return; if (S) leave(true); room(false, code); history.replaceState(null, '', '#' + code); S.word = 'joining'; draw(); G.show('lobby');
     let token; try { token = sessionStorage.getItem('zoomberry.token'); if (!token) sessionStorage.setItem('zoomberry.token', token = secret(16)); } catch (e) { token = secret(16); }
     Net.join(code, { link(l) { S.link = l; l.send({ t: 'hi', v: PROTO, token, name: S.want.name, racer: S.want.racer }); }, msg: guestHears,
       gone(l, bye) { S.open = false; S.link = null; if (bye) { end('The host closed this race.'); return; } if (S.race) { S.race = null; G.demo(); } S.crew = []; $('load').hidden = true; G.show('lobby'); draw(); },
       status(w) { S.word = w; draw(); } });
   }
-  function leave(quiet) { Net.close(); S = null; $('load').hidden = true; if (/^#race=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); if (!quiet) { G.demo(); G.show('title'); } }
+  function leave(quiet) { Net.close(); S = null; $('load').hidden = true; if (location.hash) history.replaceState(null, '', location.pathname + location.search); if (!quiet) { G.demo(); G.show('title'); } }
   function end(text) { leave(); $('noticeText').textContent = text; G.show('notice'); }
 
   /* ---------- what the host hears ---------- */
@@ -69,7 +70,7 @@ const Online = (() => {
 
   /* ---------- what a guest hears ---------- */
   function guestHears(l, m) {
-    if (m.t === 'no') { end(m.why === 'full' ? 'This race already has four players.' : 'You and the host have different versions of the game. Both of you should refresh the page, then try the link again.'); return; }
+    if (m.t === 'no') { end(m.why === 'full' ? 'This race already has four players.' : 'You and the host have different versions of the game. Both of you should refresh the page, then try again.'); return; }
     if (m.t === 'lobby') {
       if (!Array.isArray(m.crew) || !Number.isInteger(m.seat)) return; S.crew = m.crew.slice(0, SEATS).filter(p => p && isRacer(p.racer) && Number.isInteger(p.seat)).map(p => ({ seat: p.seat, name: clean(p.name), racer: p.racer, ready: !!p.ready }));
       S.seat = m.seat; if (isTrack(m.track)) S.track = m.track; if (isSpeed(m.speed)) S.speed = m.speed; S.busy = !!m.busy; S.open = true; S.word = ''; draw(); return;
@@ -129,14 +130,14 @@ const Online = (() => {
 
   /* ---------- lobby screen ---------- */
   const WORDS = {
-    opening: 'Opening your race', joining: 'Joining the race', finding: 'Looking for the host. If this takes a while, ask them to open the game on their screen.',
+    opening: 'Opening your race', joining: 'Joining the race', finding: 'Looking for the host. Check the code is right, and ask them to have the game open on their screen.',
     blocked: 'Found the host, but one of your networks is blocking the connection. Still trying. Switching from Wi-Fi to cell data, or the other way, often fixes it.',
     lost: 'Lost the connection to the host. Trying to get back in.', offline: 'Can\'t reach the connection service. Check your internet.', busy: 'Couldn\'t open a race. Go back and try again.',
-    unsupported: 'This browser can\'t play online races. Try Safari, Chrome or Edge.', gaveup: 'Couldn\'t reach the host. Ask them for a new link.'
+    unsupported: 'This browser can\'t play online races. Try Safari, Chrome or Edge.', gaveup: 'Couldn\'t reach the host. Ask them for a new code.'
   };
   function draw() {
     if (!S) return; const mine = me(), friends = S.crew.length - 1, R = S.race;
-    $('inviteUrl').value = link(); $('inviteBtn').textContent = G.TOUCH && navigator.share ? 'Send link' : 'Copy link'; $('inviteBtn').disabled = !S.open;
+    $('codeText').textContent = S.code; $('inviteBtn').textContent = G.TOUCH && navigator.share ? 'Send invite' : 'Copy invite'; $('inviteBtn').disabled = !S.open;
     $('crew').innerHTML = [0, 1, 2, 3].map(i => { const p = S.crew.find(c => c.seat === i); return p ? `<li class="${i === S.seat ? 'you' : ''}"><img alt="" src="${G.face[p.racer]}"><span><b>${esc(name(p))}</b>${i ? '' : i === S.seat ? 'You, Host' : 'Host'}${i ? `<i class="${p.ready ? 'up' : ''}">${p.ready ? '&#10003; Ready' : 'Not ready'}</i>` : ''}</span></li>` : '<li class="empty"><span>Open spot</span></li>'; }).join('');
     const used = S.crew.filter(p => p.seat !== S.seat).map(p => p.racer), pick = mine ? mine.racer : S.want.racer;
     for (const b of $('mini').children) { const id = b.dataset.r; b.className = id === pick ? 'on' : ''; b.disabled = used.includes(id); b.setAttribute('aria-pressed', id === pick); }
@@ -144,22 +145,24 @@ const Online = (() => {
     $('lobHint').textContent = S.host ? 'You choose' : 'The host chooses';
     const waiting = R && R.built && !R.over ? G.race.humans.filter(k => !k.done).map(k => k.player >= 0 ? 'you' : k.human) : [];
     const slow = S.crew.filter(p => p.seat && !p.ready).map(name), up = !!(mine && mine.ready);
-    $('netMsg').textContent = WORDS[S.word] || (S.host ? !friends ? 'Send the link to a friend. They\'ll show up here when they open it.' : waiting.length ? `Still racing: ${waiting.join(', ')}. Starting now ends that race.` : slow.length ? `Waiting for ${slow.join(', ')} to get ready.` : 'Everyone\'s ready!' : (S.busy ? 'A race is on. You\'ll be in the next one. ' : '') + (up ? S.busy ? '' : 'You\'re ready. Waiting for the host to start.' : 'Press Ready when you\'re set.'));
+    $('netMsg').textContent = WORDS[S.word] || (S.host ? !friends ? 'Give a friend the join code. They\'ll show up here when they enter it.' : waiting.length ? `Still racing: ${waiting.join(', ')}. Starting now ends that race.` : slow.length ? `Waiting for ${slow.join(', ')} to get ready.` : 'Everyone\'s ready!' : (S.busy ? 'A race is on. You\'ll be in the next one. ' : '') + (up ? S.busy ? '' : 'You\'re ready. Waiting for the host to start.' : 'Press Ready when you\'re set.'));
     const b = $('lobGo'); b.disabled = !S.open || (S.host ? !friends : !mine); b.textContent = S.host ? friends && slow.length ? 'Start anyway' : R ? 'Next race' : 'Start race' : up ? 'Not ready' : 'Ready'; b.className = (S.host ? slow.length : up) ? '' : 'go';
   }
   function change(patch) { // your own name or racer
     Object.assign(S.want, patch); G.store.set('online', S.want); const p = me(); if (S.host) { p.name = S.want.name; p.racer = free(S.want.racer, p); share(); } else if (S.link) S.link.send({ t: 'me', name: S.want.name, racer: S.want.racer }); draw();
   }
   async function invite() {
-    const url = link(), b = $('inviteBtn'); if (G.TOUCH && navigator.share) { try { await navigator.share({ title: 'Zoomberry Rally', text: 'Race me in Zoomberry Rally!', url }); } catch (e) {} return; }
-    let ok = true; try { await navigator.clipboard.writeText(url); } catch (e) { $('inviteUrl').select(); try { ok = document.execCommand('copy'); } catch (x) { ok = false; } }
-    b.textContent = ok ? 'Copied' : 'Copy it from the box'; setTimeout(() => { if (S) draw(); }, 1800);
+    const url = link(), text = `Race me in Zoomberry Rally! Join code: ${S.code}`, b = $('inviteBtn'); if (G.TOUCH && navigator.share) { try { await navigator.share({ title: 'Zoomberry Rally', text, url }); } catch (e) {} return; }
+    let ok = true; try { await navigator.clipboard.writeText(text + '\n' + url); } catch (e) { ok = false; }
+    b.textContent = ok ? 'Copied' : 'Tell them the code'; setTimeout(() => { if (S) draw(); }, 1800);
   }
 
   function setup(g) {
     G = g; $('mini').innerHTML = RACERS.map(r => `<button data-r="${r.id}" aria-label="${r.name}" title="${r.name}"><img alt="" src="${G.face[r.id]}"></button>`).join('');
     $('lobTracks').innerHTML = TRACKS.map(t => `<button data-t="${t.id}">${t.name}</button>`).join(''); $('lobSpeed').innerHTML = SPEEDS.map(s => `<button data-v="${s.id}">${s.name}</button>`).join('');
-    $('mFriends').onclick = () => { Sound.start(); Sound.play('click'); host(); }; $('lobbyBack').onclick = () => leave(); $('noticeOk').onclick = () => G.show('title'); $('inviteBtn').onclick = invite; $('inviteUrl').onfocus = e => e.target.select();
+    $('mFriends').onclick = () => { Sound.start(); Sound.play('click'); $('joinCode').value = ''; $('joinMsg').textContent = ''; G.show('friends'); }; $('hostBtn').onclick = () => { Sound.play('click'); host(); };
+    $('joinCode').oninput = e => { const v = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5); if (v !== e.target.value) e.target.value = v; $('joinMsg').textContent = ''; };
+    $('joinForm').onsubmit = e => { e.preventDefault(); const v = $('joinCode').value; if (v.length < 5) { $('joinMsg').textContent = 'A join code has five letters.'; return; } $('joinCode').blur(); Sound.play('click'); join(v); }; $('lobbyBack').onclick = () => leave(); $('noticeOk').onclick = () => G.show('title'); $('inviteBtn').onclick = invite;
     $('mini').onclick = e => { const b = e.target.closest('button'); if (b) { Sound.play('click'); change({ racer: b.dataset.r }); } }; $('myName').oninput = e => change({ name: clean(e.target.value) });
     $('lobTracks').onclick = e => { const b = e.target.closest('button'); if (b && S.host) { S.track = b.dataset.t; share(); } }; $('lobSpeed').onclick = e => { const b = e.target.closest('button'); if (b && S.host) { S.speed = b.dataset.v; share(); } };
     $('lobGo').onclick = () => { // the host starts; everyone else says whether they're ready
@@ -170,7 +173,7 @@ const Online = (() => {
     let left = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) left = Date.now(); else Net.wake(Date.now() - left); });
     addEventListener('hashchange', fromLink); fromLink();
   }
-  function fromLink() { const m = /^#race=([\w-]+)/.exec(location.hash); if (m && !(S && S.code === m[1])) join(m[1]); }
+  function fromLink() { const m = /^#(?:race=)?([A-Za-z0-9]{5,12})$/.exec(location.hash); if (m && !(S && S.code === m[1].toUpperCase())) join(m[1]); }
 
   return { setup, tick, results, leave, get room() { return S; } };
 })();

@@ -60,7 +60,7 @@ $('segPlayers').onclick = e => { if (e.target.dataset.v) { cfg.players = +e.targ
 function setMute(m) { Sound.start(); Sound.mute(m); store.set('mute', m); for (const i of ['muteBtn', 'pMute']) $(i).textContent = m ? 'Sound off' : 'Sound on'; }
 $('muteBtn').onclick = $('pMute').onclick = () => setMute(!Sound.muted);
 $('helpBtn').onclick = () => show('help');
-$('keys').innerHTML = (TOUCH ? [['Steer', 'Slide your left thumb'], ['Gas', 'Automatic'], ['Drift and hop', 'Hold Drift'], ['Use item', 'Tap the item'], ['Slow down', 'Hold Brake']] : [['', 'Solo', 'Player 1', 'Player 2'], ['Drive', 'Arrows or WASD', 'WASD', 'Arrows'], ['Drift and hop', 'Space', 'Space', 'Period or numpad 0'], ['Use item', 'E or Enter', 'E', 'Slash or Enter'], ['Pause', 'Esc', 'Esc', 'Esc']]).map((r, i) => `<tr>${r.map((c, j) => j && !(i === 0 && !TOUCH) ? `<td>${c}</td>` : `<th>${c}</th>`).join('')}</tr>`).join('');
+$('keys').innerHTML = (TOUCH ? [['Steer', 'Left and right arrows'], ['Go', 'Hold Gas'], ['Drift and hop', 'Hold Drift (it keeps the gas on)'], ['Use item', 'Tap the item'], ['Slow down', 'Hold Brake']] : [['', 'Solo', 'Player 1', 'Player 2'], ['Drive', 'Arrows or WASD', 'WASD', 'Arrows'], ['Drift and hop', 'Space', 'Space', 'Period or numpad 0'], ['Use item', 'E or Enter', 'E', 'Slash or Enter'], ['Pause', 'Esc', 'Esc', 'Esc']]).map((r, i) => `<tr>${r.map((c, j) => j && !(i === 0 && !TOUCH) ? `<td>${c}</td>` : `<th>${c}</th>`).join('')}</tr>`).join('');
 $('itemList').innerHTML = Object.entries(ITEMS).map(([id, t]) => `<div>${ICON[id]}<span><b>${t.name}</b>${t.about}</span></div>`).join('');
 
 /* ---------- starting and ending races ---------- */
@@ -146,11 +146,11 @@ let views = [[0, 0, 1, 1]];
 function layout() { const two = race && race.players.length === 2; views = !two ? [[0, 0, 1, 1]] : innerWidth / innerHeight > 1.5 ? [[0, 0, .5, 1], [.5, 0, .5, 1]] : [[0, 0, 1, .5], [0, .5, 1, .5]]; hudEls.forEach((h, i) => { const v = views[i], s = h.e.style; s.left = v[0] * 100 + '%'; s.top = v[1] * 100 + '%'; s.width = v[2] * 100 + '%'; s.height = v[3] * 100 + '%'; }); }
 
 /* ---------- input: keyboard, gamepad, touch ---------- */
-const keys = {}, taps = {}; function clearKeys() { for (const k in keys) keys[k] = 0; for (const k in taps) taps[k] = 0; T.steer = T.drift = T.brake = T.item = 0; qa('.tb').forEach(b => b.classList.remove('down')); }
-const T = { steer: 0, drift: 0, brake: 0, item: 0 }, padHeld = [0, 0];
+const keys = {}, taps = {}; function clearKeys() { for (const k in keys) keys[k] = 0; for (const k in taps) taps[k] = 0; T.steer = T.gas = T.drift = T.brake = T.item = 0; fingers.clear(); qa('.tb').forEach(b => b.classList.remove('down')); }
+const fingers = new Map(), T = { steer: 0, gas: 0, drift: 0, brake: 0, item: 0 }, padHeld = [0, 0];
 addEventListener('keydown', e => {
   if (screen === 'pause' && (e.code === 'Escape' || e.code === 'KeyP')) { pause(false); return; }
-  if (screen !== '' && e.target.tagName === 'INPUT') { if (e.code === 'Escape' || e.code === 'Enter') e.target.blur(); return; }
+  if (screen !== '' && e.target.tagName === 'INPUT') { if (e.code === 'Escape' || (e.code === 'Enter' && !e.target.form)) e.target.blur(); return; }
   if (screen !== '') { if (e.code === 'Escape') { const b = $(screen).querySelector('.back'); b && b.click(); } else if (/^Arrow/.test(e.code)) menuMove(e); return; }
   if (e.ctrlKey || e.metaKey) return; if (e.code === 'Escape' || e.code === 'KeyP') { pause(true); return; }
   if (!e.repeat) taps[e.code] = 1; keys[e.code] = 1; if (/^(Arrow|Space|Enter|Slash|Period|Numpad|Tab|Quote)/.test(e.code)) e.preventDefault();
@@ -167,15 +167,24 @@ function input() {
     const s = race.players.length === 1 ? SETS.solo : i ? SETS.p2 : SETS.p1, on = a => a.some(c => keys[c]), I = k.inp; let st = (on(s.r) ? 1 : 0) - (on(s.l) ? 1 : 0), g = on(s.g), b = on(s.b), d = on(s.d), it = s.i.some(c => taps[c]);
     const p = pads[i], B = n => p && p.buttons[n] && p.buttons[n].pressed;
     if (p) { const a = p.axes[0] || 0; if (Math.abs(a) > .15) st = a; if (B(14)) st = -1; if (B(15)) st = 1; g = g || B(0); b = b || B(1); d = d || B(5) || B(7); const h = B(2) || B(4); if (h && !padHeld[i]) it = true; padHeld[i] = h; if (B(9)) pause(true); }
-    if (TOUCH && !i) { st = st || T.steer; d = d || T.drift; b = b || T.brake; g = g || (!b && (race.state === 'go' || T.drift)); it = it || T.item; T.item = 0; }
+    if (TOUCH && !i) { st = st || T.steer; d = d || T.drift; b = b || T.brake; g = g || T.gas || (T.drift && !b); it = it || T.item; T.item = 0; }
     if (k.done) return; I.steer = st; I.gas = g ? 1 : 0; I.brake = b ? 1 : 0; I.drift = d ? 1 : 0; if (it) I.item = 1;
   }); for (const c in taps) taps[c] = 0;
 }
-{ const pad = $('pad'), knob = $('ring').firstElementChild; let id = null, x0 = 0;
-  const mv = x => { T.steer = clamp((x - x0) / 46, -1, 1); if (Math.abs(x - x0) > 60) x0 = x - Math.sign(x - x0) * 60; knob.style.transform = `translateX(${T.steer * 42}px)`; };
-  pad.onpointerdown = e => { if (id !== null) return; id = e.pointerId; x0 = e.clientX; pad.setPointerCapture(id); pad.querySelector('span').hidden = true; e.preventDefault(); }; pad.onpointermove = e => { if (e.pointerId === id) mv(e.clientX); }; pad.onpointerup = pad.onpointercancel = e => { if (e.pointerId === id) { id = null; x0 = 0; mv(0); } };
-  for (const [b, n] of [['tDrift', 'drift'], ['tBrake', 'brake'], ['tItem', 'item']]) { const e = $(b); e.onpointerdown = v => { T[n] = 1; e.classList.add('down'); try { e.setPointerCapture(v.pointerId); } catch (x) {} v.preventDefault(); }; e.onpointerup = e.onpointercancel = () => { if (n !== 'item') T[n] = 0; e.classList.remove('down'); }; }
-  $('touch').addEventListener('touchmove', e => e.preventDefault(), { passive: false }); $('touch').oncontextmenu = e => e.preventDefault(); }
+{ // Touch: every finger is matched to the button it's on, so thumbs can slide from one button to another.
+  const zone = $('touch'), PADS = [['tLeft', 'left'], ['tRight', 'right'], ['tGas', 'gas'], ['tDrift', 'drift'], ['tBrake', 'brake'], ['tItem', 'item']]; let held = {};
+  const read = () => {
+    const box = PADS.map(([id]) => $(id).getBoundingClientRect()), on = {}, mid = (box[0].right + box[1].left) / 2;
+    for (const f of fingers.values()) {
+      if (f.steer) { on[f.x < mid ? 'left' : 'right'] = 1; continue; } // anywhere near the arrows counts
+      let best = -1, near = 1.3; box.forEach((r, i) => { const q = Math.hypot(f.x - r.x - r.width / 2, f.y - r.y - r.height / 2) / (r.width / 2); if (i > 1 && q < near) { near = q; best = i; } }); if (best > 0) on[PADS[best][1]] = 1;
+    }
+    PADS.forEach(([id, n]) => $(id).classList.toggle('down', !!on[n])); T.steer = (on.right ? 1 : 0) - (on.left ? 1 : 0); T.gas = on.gas || 0; T.drift = on.drift || 0; T.brake = on.brake || 0; if (on.item && !held.item) T.item = 1; held = on;
+  };
+  zone.onpointerdown = e => { const a = $('tLeft').getBoundingClientRect(), b = $('tRight').getBoundingClientRect(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, steer: e.clientX < b.right + 22 && e.clientY > a.top - 50 }); try { zone.setPointerCapture(e.pointerId); } catch (x) {} read(); e.preventDefault(); };
+  zone.onpointermove = e => { const f = fingers.get(e.pointerId); if (f) { f.x = e.clientX; f.y = e.clientY; read(); } };
+  zone.onpointerup = zone.onpointercancel = e => { fingers.delete(e.pointerId); read(); };
+  zone.addEventListener('touchmove', e => e.preventDefault(), { passive: false }); zone.oncontextmenu = e => e.preventDefault(); }
 addEventListener('pointerdown', () => Sound.start()); addEventListener('keydown', () => Sound.start()); addEventListener('resize', size);
 
 /* ---------- loop ---------- */

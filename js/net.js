@@ -22,7 +22,7 @@ const Net = {
     this.close(); this.role = 'host'; this.on = on; const run = this.run;
     try { await this.lib(); } catch (e) { if (run === this.run) on.status('offline'); return; }
     if (run !== this.run) return;
-    const p = this.peer = new Peer(this.PREFIX + code, { config: this.ICE, debug: 0 }); let opened = false;
+    const p = this.peer = new Peer(this.PREFIX + code_(code), { config: this.ICE, debug: 0 }); let opened = false;
     p.on('open', () => { if (run !== this.run) return; opened = true; on.ready(); });
     p.on('connection', c => { if (run === this.run) this.adopt(c, run); });
     p.on('disconnected', () => { if (run === this.run) setTimeout(() => this.revive(run), 1500); });
