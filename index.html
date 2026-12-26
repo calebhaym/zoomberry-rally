@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zoomberry Rally</title>
+<meta name="claude:search" content="Zoomberry Rally is an original 3D cartoon kart racing game. Pick one of eight odd racers, drift for boosts, grab parcels for items and race seven computer rivals across four themed tracks. It has a four-race Grand Prix, single races, online races with friends from a link, two-player split screen and time trials against a ghost, with keyboard, gamepad and touch controls.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Rubik:wght@500;700;900&display=swap">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zoomberry">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<canvas id="view" aria-label="Race view"></canvas>
+<div id="huds"></div>
+
+<div id="touch" hidden>
+  <div id="pad"><div id="ring"><i></i></div><span>Slide to steer</span></div>
+  <button id="tBrake" class="tb">Brake</button>
+  <button id="tItem" class="tb"><span></span></button>
+  <button id="tDrift" class="tb">Drift</button>
+</div>
+<button id="pauseBtn" hidden aria-label="Pause"><i></i><i></i></button>
+
+<main id="menus">
+  <section id="title" class="screen on">
+    <div class="side">
+      <h1>Zoomberry<br>Rally</h1>
+      <nav>
+        <button class="go" data-mode="gp" id="mGp"><b>Grand Prix</b><small>Four races, one trophy</small></button>
+        <button id="mFriends"><b>Play with friends</b><small>Send a link, race up to four</small></button>
+        <button data-mode="single" id="mSingle"><b>Single race</b><small>Any track, right now</small></button>
+        <button data-mode="trial" id="mTrial"><b>Time trial</b><small>Beat the ghost of your best lap</small></button>
+      </nav>
+      <div class="row">
+        <div class="seg" id="segPlayers" role="group" aria-label="Players"><button data-v="1">1 player</button><button data-v="2">2 players</button></div>
+        <button id="helpBtn" class="flat">How to play</button>
+        <button id="muteBtn" class="flat">Sound on</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="pick" class="screen full">
+    <header><button class="back flat" data-to="title">Back</button><h2 id="pickTitle">Choose your racer</h2></header>
+    <div id="racers"></div>
+    <footer>
+      <div id="stats"></div>
+      <div class="seg" id="segSpeed" role="group" aria-label="Race speed"></div>
+      <button class="go" id="pickGo">Next</button>
+    </footer>
+  </section>
+
+  <section id="tracks" class="screen full">
+    <header><button class="back flat" data-to="pick">Back</button><h2>Choose a track</h2></header>
+    <div id="trackList"></div>
+  </section>
+
+  <section id="lobby" class="screen full">
+    <header><button class="back flat" id="lobbyBack" data-to="title">Leave</button><h2>Play with friends</h2></header>
+    <div id="lobbyGrid">
+      <div class="panel wide" id="invite"><label for="inviteUrl">Race link</label><input id="inviteUrl" readonly><button class="go" id="inviteBtn">Copy link</button></div>
+      <div class="panel"><h3>Racers</h3><ul id="crew"></ul></div>
+      <div class="panel"><div class="named"><h3>You</h3><input id="myName" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Nickname" aria-label="Your nickname"></div><div id="mini"></div></div>
+      <div class="panel wide"><div class="named"><h3>Track and speed</h3><span id="lobHint"></span></div><div class="picks"><div class="seg" id="lobTracks" role="group" aria-label="Track"></div><div class="seg" id="lobSpeed" role="group" aria-label="Race speed"></div></div></div>
+    </div>
+    <footer><p id="netMsg" role="status"></p><button class="go" id="lobGo">Start race</button></footer>
+  </section>
+
+  <section id="help" class="screen full">
+    <header><button class="back flat" data-to="title">Back</button><h2>How to play</h2></header>
+    <div class="helpgrid">
+      <article><h3>Controls</h3><table id="keys"></table><p class="note">Gamepads work too: A to go, right bumper to drift, X for items.</p></article>
+      <article><h3>Get faster</h3><ul>
+        <li><b>Drift boost.</b> Hold drift while turning. Sparks go mint, gold, then pink. Let go for a boost; pink is biggest.</li>
+        <li><b>Start boost.</b> Press the gas just before GO. Too early does nothing. On a phone, press Drift.</li>
+        <li><b>Tricks.</b> Tap drift in the air off a ramp and you boost when you land.</li>
+        <li><b>Zoomberries.</b> Each one raises your top speed, up to ten. Getting hit drops three.</li></ul></article>
+      <article class="wide"><h3>What's in the parcels</h3><div id="itemList"></div></article>
+    </div>
+  </section>
+
+  <section id="results" class="screen full">
+    <header><h2 id="resTitle"></h2></header>
+    <div id="resBody"></div>
+    <footer id="resBtns"></footer>
+  </section>
+
+  <section id="pause" class="screen modal">
+    <div><h2>Paused</h2><p id="raceGoesOn" hidden>The race keeps going while this is open.</p><button class="go" id="resume">Keep racing</button><button id="restart">Restart race</button><button id="pMute">Sound on</button><button id="quit">Quit to menu</button></div>
+  </section>
+  <section id="notice" class="screen modal"><div><p id="noticeText"></p><button class="go" id="noticeOk">OK</button></div></section>
+</main>
+<p id="load">Warming up the engines</p>
+
+<!-- raise every ?v= number with each update, so nobody plays with a mix of old and new files --><script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/data.js?v=1"></script>
+<script src="js/models.js?v=1"></script>
+<script src="js/track.js?v=1"></script>
+<script src="js/race.js?v=1"></script>
+<script src="js/audio.js?v=1"></script>
+<script src="js/net.js?v=1"></script>
+<script src="js/online.js?v=1"></script>
+<script src="js/main.js?v=1"></script>
+</body>
+</html>
